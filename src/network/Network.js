@@ -35,7 +35,6 @@ export class Network {
         const strategy = getInitializationMethod(this.initializationStrategyId);
 
         this.layers.forEach(layer => {
-            // Reset tensor-based dense weights (conv nets) for reinit
             if (layer.layerType === 'linear' && layer.weights) {
                 layer.weights = null;
                 layer.bias = null;
@@ -73,7 +72,6 @@ export class Network {
                 layer.gradB = new Float32Array(filters);
                 layer.cache = null;
             }
-            // maxpool2d y flatten no tienen pesos
         });
     }
 
@@ -212,6 +210,72 @@ export class Network {
         toNeuron.inputs.push(connection);
     }
 
+    // Exporta una especificación serializable de la arquitectura (sin pesos)
+    toSpecs() {
+        return this.layers.map((layer, idx) => ({
+            id: layer.id,
+            layerType: layer.layerType || 'linear',
+            params: layer.params || {},
+            activationId: layer.activationId,
+            type: layer.type,
+            neuronCount: layer.neurons.length || undefined,
+        }));
+    }
+
+    // Aplica solo los pesos/valores/métricas de un snapshot, sin reconstruir la arquitectura
+    applyWeights(snapshot) {
+        if (!snapshot) return;
+        this.epoch = snapshot.epoch ?? this.epoch;
+        this.currentLoss = snapshot.currentLoss ?? this.currentLoss;
+        this.currentAccuracy = snapshot.currentAccuracy ?? this.currentAccuracy;
+        this.currentMAE = snapshot.currentMAE ?? this.currentMAE;
+
+        if (!snapshot.layers) return;
+        const layerMap = new Map(this.layers.map(l => [l.id, l]));
+        for (const layerData of snapshot.layers) {
+            const layer = layerMap.get(layerData.id);
+            if (!layer) continue;
+            // Restore conv/linear-tensor weights
+            if (layerData.weights) layer.weights = new Float32Array(layerData.weights);
+            if (layerData.bias && !(layerData.neurons && layerData.neurons.length > 0)) {
+                layer.bias = new Float32Array(layerData.bias);
+            }
+            if (layerData.gradW) layer.gradW = new Float32Array(layerData.gradW);
+            if (layerData.gradB) layer.gradB = new Float32Array(layerData.gradB);
+            // Restore neuron biases/values
+            if (layerData.neurons) {
+                const neuronMap = new Map(layer.neurons.map(n => [n.id, n]));
+                for (const nData of layerData.neurons) {
+                    const neuron = neuronMap.get(nData.id);
+                    if (!neuron) continue;
+                    neuron.bias = nData.bias;
+                    neuron.value = nData.value;
+                    neuron.netInput = nData.netInput;
+                    neuron.errorSignal = nData.errorSignal;
+                    neuron.biasVelocity = nData.biasVelocity;
+                    neuron.isDropped = nData.isDropped;
+                }
+            }
+            // Restore connections weights
+            if (layerData.neurons) {
+                const neuronMap = new Map(layer.neurons.map(n => [n.id, n]));
+                for (const nData of layerData.neurons) {
+                    const neuron = neuronMap.get(nData.id);
+                    if (!neuron) continue;
+                    (nData.inputs || []).forEach(connData => {
+                        const conn = neuron.inputs.find(c => c.id === connData.id);
+                        if (conn) {
+                            conn.weight = connData.weight;
+                            conn.velocity = connData.velocity;
+                            conn.isDropped = connData.isDropped;
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    // Aplica un snapshot completo (arquitectura + pesos). Usado en importación.
     applySnapshot(snapshot) {
         if (!snapshot) return;
         this.lossTypeId = snapshot.lossTypeId || this.lossTypeId;
@@ -231,7 +295,7 @@ export class Network {
         this.inputShape = snapshot.inputShape || this.inputShape;
         this.imageClasses = snapshot.imageClasses || this.imageClasses;
 
-        // Preserve layerType and params from existing layers (worker may send 'linear' for all)
+        // Preserve layerType and params from existing layers
         const existingLayerTypes = new Map();
         const existingParams = new Map();
         this.layers.forEach(l => {
@@ -261,14 +325,10 @@ export class Network {
                 layer.neurons.push(neuron);
             });
 
-            // Restore conv weights if present
             if (layerData.weights) layer.weights = new Float32Array(layerData.weights);
-            if (layerData.bias) layer.bias = new Float32Array(layerData.bias);
+            if (layerData.bias && !(layerData.neurons && layerData.neurons.length > 0)) layer.bias = new Float32Array(layerData.bias);
             if (layerData.gradW) layer.gradW = new Float32Array(layerData.gradW);
             if (layerData.gradB) layer.gradB = new Float32Array(layerData.gradB);
-            if (layerData.params && Object.keys(layerData.params).length > 0) {
-                layer.params = layerData.params;
-            }
 
             this.layers.push(layer);
         });

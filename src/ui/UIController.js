@@ -79,32 +79,19 @@ export class UIController {
 
         // Cuando el worker MLP termina una época, actualizamos la red local y la UI
         this.trainingClient.on('ready', (payload) => {
-            // Solo aplicar el snapshot si la arquitectura coincide (evita sobrescribir cambios del usuario)
-            if (payload?.network) {
-                const uiLayers = this.network.layers.length;
-                const snapLayers = payload.network.layers ? payload.network.layers.length : 0;
-                if (uiLayers === snapLayers) {
-                    this.network.applySnapshot(payload.network);
-                }
-            }
+            if (payload?.network) this.network.applyWeights(payload.network);
             this.renderer.render(this.network);
             this.syncMetrics();
         });
 
         this.trainingClient.on('epoch', (payload) => {
-            if (payload?.network) {
-                const uiLayers = this.network.layers.length;
-                const snapLayers = payload.network.layers ? payload.network.layers.length : 0;
-                if (uiLayers === snapLayers) {
-                    this.network.applySnapshot(payload.network);
-                }
-            }
+            if (payload?.network) this.network.applyWeights(payload.network);
             this.handleEpochComplete(payload.epoch, payload.loss, payload.accuracy, payload.mae);
             this.renderer.render(this.network);
         });
 
         this.trainingClient.on('resetDone', (payload) => {
-            if (payload?.network) this.network.applySnapshot(payload.network);
+            if (payload?.network) this.network.applyWeights(payload.network);
             this.metricsChart.clear();
             this.renderer.render(this.network);
             this.syncMetrics();
