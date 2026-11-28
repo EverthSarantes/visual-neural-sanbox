@@ -227,6 +227,7 @@ export class Network {
         this.targetMetadata = snapshot.targetMetadata || [];
         this.classWeights = snapshot.classWeights || [];
         this.useClassWeighting = snapshot.useClassWeighting || false;
+        this.inputShape = snapshot.inputShape || this.inputShape;
 
         // Preserve layerType from existing layers (worker may send 'linear' for all)
         const existingLayerTypes = new Map();

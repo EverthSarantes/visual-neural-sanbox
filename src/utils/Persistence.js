@@ -26,6 +26,9 @@ export function exportModel(network, uiController, version = "1.0.0") {
         },
 
         targetMetadata: network.targetMetadata,
+        inputShape: network.inputShape,
+        classWeights: network.classWeights,
+        useClassWeighting: network.useClassWeighting,
 
         datasets: {
             trainSet: uiController.trainSet || [],
@@ -103,7 +106,10 @@ export function importModel(jsonData, network, uiController, renderer) {
         network.currentLoss = cfg.currentLoss;
         network.currentAccuracy = cfg.currentAccuracy;
         network.currentMAE = cfg.currentMAE || null;
-        network.targetMetadata = jsonData.targetMetadata || null;
+        network.targetMetadata = jsonData.targetMetadata || [];
+        network.inputShape = jsonData.inputShape || null;
+        network.classWeights = jsonData.classWeights || [];
+        network.useClassWeighting = jsonData.useClassWeighting || false;
 
         // RESTAURAR DATASETS Y METADATA DE DIAGNÓSTICO
         uiController.datasetDiagnostics = cfg.datasetDiagnostics;
@@ -111,8 +117,8 @@ export function importModel(jsonData, network, uiController, renderer) {
         uiController.testSet = jsonData.datasets.testSet;
         
         // Sincronizar el motor de entrenamiento si está instanciado
-        if (uiController.engine) {
-            uiController.engine.setDatasets(uiController.trainSet, uiController.testSet);
+        if (uiController.trainingClient) {
+            uiController.trainingClient.setDatasets(uiController.trainSet || [], uiController.testSet || []);
         }
 
         // RECONSTRUCCIÓN FÍSICA DEL GRAFO
@@ -122,9 +128,15 @@ export function importModel(jsonData, network, uiController, renderer) {
         // Reinstanciar Capas y Neuronas con sus propiedades numéricas históricas
         jsonData.topology.forEach(layerData => {
             // Invocar directamente el constructor puro de tu Layer.js
-            const liveLayer = new Layer(layerData.id, layerData.type, layerData.activationId);
+            const liveLayer = new Layer(layerData.id, layerData.type, layerData.activationId, layerData.layerType || 'linear', layerData.params || {});
             liveLayer.connectionTypeId = layerData.connectionTypeId;
             liveLayer.neuronSeed = layerData.neuronSeed;
+
+            // Restaurar pesos de capas con pesos (conv, dense tensor)
+            if (layerData.weights) liveLayer.weights = new Float32Array(layerData.weights);
+            if (layerData.bias && !(layerData.neurons && layerData.neurons.length > 0)) liveLayer.bias = new Float32Array(layerData.bias);
+            if (layerData.gradW) liveLayer.gradW = new Float32Array(layerData.gradW);
+            if (layerData.gradB) liveLayer.gradB = new Float32Array(layerData.gradB);
 
             layerData.neurons.forEach(nData => {
                 const liveNeuron = new Neuron(nData.id, nData.activationId);
@@ -168,6 +180,33 @@ export function importModel(jsonData, network, uiController, renderer) {
                 });
             });
         });
+        // Sincronizar el worker con el modelo importado
+        if (uiController.trainingClient && uiController.trainSet && uiController.trainSet.length > 0) {
+            uiController.trainingClient.init({
+                inputCount: network.layers[0].neurons.length,
+                hiddenTopology: network.layers.slice(1, -1).map(l => l.neurons.length),
+                outputCount: network.layers[network.layers.length - 1].neurons.length,
+                outputActivation: network.layers[network.layers.length - 1].activationId,
+                layerTypes: network.layers.map(l => l.layerType || 'linear'),
+                lossTypeId: network.lossTypeId,
+                learningRate: network.learningRate,
+                momentum: network.momentum,
+                weightDecay: network.weightDecay,
+                dropoutRate: network.dropoutRate,
+                batchSize: network.batchSize,
+                initializationStrategyId: network.initializationStrategyId,
+                epoch: network.epoch,
+                currentLoss: network.currentLoss,
+                currentAccuracy: network.currentAccuracy,
+                currentMAE: network.currentMAE,
+                targetMetadata: network.targetMetadata,
+                classWeights: network.classWeights,
+                useClassWeighting: network.useClassWeighting,
+                trainSet: uiController.trainSet,
+                testSet: uiController.testSet,
+            });
+        }
+
 
         if (typeof uiController.syncMetrics === 'function') uiController.syncMetrics();
         if (uiController && typeof uiController.syncSlidersAndSelects === 'function') {

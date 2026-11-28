@@ -21,6 +21,7 @@ function serializeNetwork(net) {
         currentAccuracy: net.currentAccuracy,
         currentMAE: net.currentMAE,
         targetMetadata: net.targetMetadata,
+        inputShape: net.inputShape,
         classWeights: net.classWeights,
         useClassWeighting: net.useClassWeighting,
         layers: net.layers.map(layer => ({
@@ -136,23 +137,27 @@ self.onmessage = async (e) => {
                 network.currentAccuracy = payload.currentAccuracy || 0;
                 network.currentMAE = payload.currentMAE ?? null;
                 network.targetMetadata = payload.targetMetadata || [];
+                network.inputShape = payload.inputShape || null;
                 network.classWeights = payload.classWeights || [];
                 network.useClassWeighting = payload.useClassWeighting || false;
 
                 const layerTypes = payload.layerTypes || ['linear', 'linear', 'linear'];
                 // buildArchitecture manual para controlar activaciones
-                const inputLayer = new Layer('input', 'input', 'none', layerTypes[0] || 'linear', {});
-                inputLayer.addNeurons(payload.inputCount);
+                const inputLayerType = layerTypes[0] || 'linear';
+                const inputLayer = new Layer('input', 'input', 'none', inputLayerType, {});
+                if (inputLayerType === 'linear') inputLayer.addNeurons(payload.inputCount);
                 network.layers.push(inputLayer);
 
                 (payload.hiddenTopology || []).forEach((count, idx) => {
-                    const hl = new Layer(`hidden_${idx}`, 'hidden', 'relu', layerTypes[1] || 'linear', {});
-                    hl.addNeurons(count);
+                    const hlType = layerTypes[1] || 'linear';
+                    const hl = new Layer(`hidden_${idx}`, 'hidden', 'relu', hlType, {});
+                    if (hlType === 'linear') hl.addNeurons(count);
                     network.layers.push(hl);
                 });
 
-                const outputLayer = new Layer('output', 'output', payload.outputActivation || 'sigmoid', layerTypes[2] || 'linear', {});
-                outputLayer.addNeurons(payload.outputCount);
+                const outputLayerType = layerTypes[2] || 'linear';
+                const outputLayer = new Layer('output', 'output', payload.outputActivation || 'sigmoid', outputLayerType, {});
+                if (outputLayerType === 'linear') outputLayer.addNeurons(payload.outputCount);
                 network.layers.push(outputLayer);
 
                 network.connectLayers();

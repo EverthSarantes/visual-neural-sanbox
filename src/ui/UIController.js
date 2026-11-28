@@ -799,13 +799,15 @@ export class UIController {
             container.appendChild(selectConn);
         }
 
-        // Información de Neuronas
-        const labelNeurons = document.createElement('p');
-        labelNeurons.className = 'text-slate-400 mb-1 text-xs';
-        labelNeurons.innerText = `Neuronas Actuales: ${layer.neurons.length}`;
-        container.appendChild(labelNeurons);
+        // Información de Neuronas (solo para capas densas/lineales)
+        if (layer.layerType === 'linear') {
+            const labelNeurons = document.createElement('p');
+            labelNeurons.className = 'text-slate-400 mb-1 text-xs';
+            labelNeurons.innerText = `Neuronas Actuales: ${layer.neurons.length}`;
+            container.appendChild(labelNeurons);
+        }
 
-        if (layer.type === 'hidden') {
+        if (layer.type === 'hidden' && layer.layerType === 'linear') {
             const btnAddN = document.createElement('button');
             btnAddN.className = 'w-full bg-slate-700 hover:bg-slate-600 text-white p-2 rounded-lg text-xs font-semibold transition-colors mb-4';
             btnAddN.innerText = '➕ Añadir Neurona a la Capa';
@@ -1154,6 +1156,7 @@ export class UIController {
                                 hiddenTopology: this.network.layers.slice(1, -1).map(l => l.neurons.length),
                                 outputCount: this.network.layers[this.network.layers.length - 1].neurons.length,
                                 outputActivation: this.network.layers[this.network.layers.length - 1].activationId,
+                                layerTypes: this.network.layers.map(l => l.layerType || 'linear'),
                                 lossTypeId: this.network.lossTypeId,
                                 learningRate: this.network.learningRate,
                                 momentum: this.network.momentum,
