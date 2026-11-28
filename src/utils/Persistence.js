@@ -27,6 +27,7 @@ export function exportModel(network, uiController, version = "1.0.0") {
 
         targetMetadata: network.targetMetadata,
         inputShape: network.inputShape,
+        imageClasses: network.imageClasses,
         classWeights: network.classWeights,
         useClassWeighting: network.useClassWeighting,
 
@@ -108,6 +109,7 @@ export function importModel(jsonData, network, uiController, renderer) {
         network.currentMAE = cfg.currentMAE || null;
         network.targetMetadata = jsonData.targetMetadata || [];
         network.inputShape = jsonData.inputShape || null;
+        network.imageClasses = jsonData.imageClasses || null;
         network.classWeights = jsonData.classWeights || [];
         network.useClassWeighting = jsonData.useClassWeighting || false;
 

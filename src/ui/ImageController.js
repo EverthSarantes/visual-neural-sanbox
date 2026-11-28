@@ -76,6 +76,7 @@ export class ImageController {
         this.network.classWeights = new Array(outputCount).fill(1.0);
         this.network.useClassWeighting = false;
         this.network.inputShape = [channels, imageSize, imageSize];
+        this.network.imageClasses = this.loader.classes.slice();
 
         this.network.buildArchitecture(inputCount, hiddenTopology, outputCount);
         this.ui.renderer.render(this.network);

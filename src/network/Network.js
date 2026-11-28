@@ -28,6 +28,7 @@ export class Network {
         this.useClassWeighting = false;
         this.classWeights = [];
         this.inputShape = null;
+        this.imageClasses = null;
     }
 
     applyWeightInitialization() {
@@ -228,6 +229,7 @@ export class Network {
         this.classWeights = snapshot.classWeights || [];
         this.useClassWeighting = snapshot.useClassWeighting || false;
         this.inputShape = snapshot.inputShape || this.inputShape;
+        this.imageClasses = snapshot.imageClasses || this.imageClasses;
 
         // Preserve layerType from existing layers (worker may send 'linear' for all)
         const existingLayerTypes = new Map();
