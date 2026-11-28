@@ -231,16 +231,21 @@ export class Network {
         this.inputShape = snapshot.inputShape || this.inputShape;
         this.imageClasses = snapshot.imageClasses || this.imageClasses;
 
-        // Preserve layerType from existing layers (worker may send 'linear' for all)
+        // Preserve layerType and params from existing layers (worker may send 'linear' for all)
         const existingLayerTypes = new Map();
-        this.layers.forEach(l => existingLayerTypes.set(l.id, l.layerType));
+        const existingParams = new Map();
+        this.layers.forEach(l => {
+            existingLayerTypes.set(l.id, l.layerType);
+            existingParams.set(l.id, l.params);
+        });
 
         this.layers = [];
         const neuronMap = new Map();
 
         (snapshot.layers || []).forEach(layerData => {
             const preservedType = existingLayerTypes.get(layerData.id) || layerData.layerType || 'linear';
-            const layer = new Layer(layerData.id, layerData.type, layerData.activationId, preservedType, layerData.params || {});
+            const preservedParams = (layerData.params && Object.keys(layerData.params).length > 0) ? layerData.params : (existingParams.get(layerData.id) || {});
+            const layer = new Layer(layerData.id, layerData.type, layerData.activationId, preservedType, preservedParams);
             layer.connectionTypeId = layerData.connectionTypeId;
             layer.neuronSeed = layerData.neuronSeed;
 
@@ -261,7 +266,9 @@ export class Network {
             if (layerData.bias) layer.bias = new Float32Array(layerData.bias);
             if (layerData.gradW) layer.gradW = new Float32Array(layerData.gradW);
             if (layerData.gradB) layer.gradB = new Float32Array(layerData.gradB);
-            layer.params = layerData.params || layer.params;
+            if (layerData.params && Object.keys(layerData.params).length > 0) {
+                layer.params = layerData.params;
+            }
 
             this.layers.push(layer);
         });
